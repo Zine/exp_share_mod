@@ -1,0 +1,54 @@
+name: Build ZIP on Tag
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read version from tag
+        id: vars
+        shell: bash
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          MOD_NAME="exp_share_mod"
+          ZIP_NAME="${MOD_NAME}-${TAG_NAME}.zip"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "mod_name=${MOD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Build ZIP package
+        shell: bash
+        run: |
+          mkdir -p dist/${{ steps.vars.outputs.mod_name }}
+          rsync -a \
+            --exclude ".git" \
+            --exclude ".github" \
+            --exclude "dist" \
+            ./ dist/${{ steps.vars.outputs.mod_name }}/
+
+          cd dist
+          zip -r "${{ steps.vars.outputs.zip_name }}" "${{ steps.vars.outputs.mod_name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.vars.outputs.zip_name }}
+          path: dist/${{ steps.vars.outputs.zip_name }}
+
+      - name: Create GitHub Release and attach ZIP
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.vars.outputs.tag_name }}
+          files: dist/${{ steps.vars.outputs.zip_name }}
+          generate_release_notes: true
